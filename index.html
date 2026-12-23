@@ -1,0 +1,689 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Simulasi Sistem Penyiram Tanaman Otomatis</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --panel-2: #0b1220;
+      --border: #334155;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --green: #22c55e;
+      --yellow: #f59e0b;
+      --red: #ef4444;
+      --blue: #38bdf8;
+      --cyan: #06b6d4;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; }
+    body { background: var(--bg); color: var(--text); min-height: 100vh; padding: 16px; }
+    .container { max-width: 1180px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+
+    header {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px;
+      background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 16px 20px;
+    }
+    header h1 { font-size: 1.25rem; font-weight: 700; display: flex; align-items: center; gap: 10px; }
+    header p { font-size: 0.85rem; color: var(--muted); margin-top: 2px; }
+
+    .led-sign {
+      display: flex; align-items: center; gap: 10px; padding: 10px 18px; border-radius: 10px;
+      font-weight: 800; letter-spacing: 1px; font-size: 0.95rem;
+      background: var(--panel-2); border: 2px solid var(--green); color: var(--green);
+      box-shadow: 0 0 18px rgba(34, 197, 94, 0.2); transition: all 0.3s ease;
+    }
+    .led-dot { width: 12px; height: 12px; border-radius: 50%; background: currentColor; box-shadow: 0 0 10px currentColor; }
+    .led-sign.warn { border-color: var(--yellow); color: var(--yellow); box-shadow: 0 0 18px rgba(245, 158, 11, 0.25); }
+    .led-sign.watering {
+      border-color: var(--blue); color: var(--blue);
+      box-shadow: 0 0 22px rgba(56, 189, 248, 0.45);
+      animation: blink 1s infinite;
+    }
+    .led-sign.dry {
+      border-color: var(--red); color: var(--red);
+      box-shadow: 0 0 22px rgba(239, 68, 68, 0.45);
+      animation: blink 0.8s infinite;
+    }
+    @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.65; } }
+
+    .stats-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px;
+    }
+    .stat-card {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px;
+    }
+    .stat-label { font-size: 0.78rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
+    .stat-value { font-size: 1.5rem; font-weight: 700; margin-top: 4px; }
+    .val-green { color: var(--green); }
+    .val-red { color: var(--red); }
+    .val-yellow { color: var(--yellow); }
+    .val-blue { color: var(--blue); }
+
+    .main-grid {
+      display: grid; grid-template-columns: 1.65fr 1fr; gap: 16px;
+    }
+    @media (max-width: 900px) { .main-grid { grid-template-columns: 1fr; } }
+
+    .card {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 16px;
+      display: flex; flex-direction: column; gap: 14px;
+    }
+    .card-title { font-size: 0.95rem; font-weight: 600; display: flex; justify-content: space-between; align-items: center; }
+    .card-sub { font-size: 0.78rem; color: var(--muted); font-weight: 400; }
+
+    /* Garden Visual */
+    .garden-wrapper {
+      background: #141c2f; border: 1px solid var(--border); border-radius: 12px; padding: 16px;
+      display: flex; flex-direction: column; gap: 14px;
+    }
+    .alert-banner {
+      display: none; background: rgba(56, 189, 248, 0.14); border: 1px solid var(--blue);
+      color: #bae6fd; padding: 10px 14px; border-radius: 10px; font-size: 0.85rem; font-weight: 600;
+      text-align: center;
+    }
+    .alert-banner.show { display: block; }
+    .alert-banner.empty-tank {
+      background: rgba(239, 68, 68, 0.16); border-color: var(--red); color: #fecaca;
+    }
+
+    .plots-grid {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px;
+    }
+    @media (max-width: 560px) { .plots-grid { grid-template-columns: repeat(2, 1fr); } }
+
+    .plot {
+      border: 2px solid var(--border); border-radius: 12px; padding: 12px 10px;
+      background: rgba(15, 23, 42, 0.75); position: relative;
+      display: flex; flex-direction: column; align-items: center; gap: 6px;
+      transition: all 0.25s ease; cursor: pointer; user-select: none;
+    }
+    .plot:hover { transform: translateY(-2px); border-color: #64748b; }
+    .plot.dry { border-color: var(--red); background: rgba(239, 68, 68, 0.1); }
+    .plot.watering { border-color: var(--blue); background: rgba(56, 189, 248, 0.14); }
+    .plot.optimal { border-color: var(--green); background: rgba(34, 197, 94, 0.08); }
+
+    .plot-header {
+      width: 100%; display: flex; justify-content: space-between; align-items: center;
+      font-size: 0.7rem; font-weight: 700; color: var(--muted);
+    }
+    .sensor-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); }
+    .plot.dry .sensor-dot { background: var(--red); box-shadow: 0 0 6px var(--red); }
+    .plot.watering .sensor-dot { background: var(--blue); box-shadow: 0 0 8px var(--blue); }
+
+    .plant-icon { font-size: 2.1rem; line-height: 1.1; transition: transform 0.2s; }
+    .spray-icon {
+      position: absolute; top: 24px; right: 12px; font-size: 1rem;
+      opacity: 0; transition: opacity 0.2s;
+    }
+    .plot.watering .spray-icon { opacity: 1; animation: drop 0.6s infinite alternate; }
+    @keyframes drop { from { transform: translateY(-2px); } to { transform: translateY(4px); } }
+
+    .moisture-pct { font-size: 1.05rem; font-weight: 800; }
+    .moisture-track {
+      width: 100%; height: 7px; background: #0f172a; border-radius: 99px; overflow: hidden;
+    }
+    .moisture-fill {
+      height: 100%; width: 50%; border-radius: 99px; transition: width 0.3s ease, background 0.3s ease;
+    }
+    .plot-status { font-size: 0.68rem; color: var(--muted); font-weight: 600; text-transform: uppercase; }
+
+    /* Pump & Tank Bar */
+    .system-bar {
+      background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px;
+      padding: 12px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+    }
+    .tank-box { flex: 1; min-width: 180px; display: flex; flex-direction: column; gap: 6px; }
+    .tank-label { display: flex; justify-content: space-between; font-size: 0.78rem; font-weight: 600; }
+    .tank-track { height: 10px; background: #1e293b; border-radius: 99px; overflow: hidden; border: 1px solid var(--border); }
+    .tank-fill { height: 100%; background: linear-gradient(90deg, #0284c7, #38bdf8); width: 100%; transition: width 0.3s; }
+
+    .pump-box {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
+      padding: 8px 14px; min-width: 150px; text-align: center;
+    }
+    .pump-label { font-size: 0.68rem; color: var(--muted); text-transform: uppercase; font-weight: 700; }
+    .pump-state { font-size: 0.85rem; font-weight: 800; margin-top: 2px; }
+
+    /* Controls */
+    .btn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    button {
+      border: none; border-radius: 9px; padding: 10px 12px; font-size: 0.85rem; font-weight: 600;
+      cursor: pointer; transition: opacity 0.15s, transform 0.1s; color: #fff;
+    }
+    button:hover { opacity: 0.92; }
+    button:active { transform: scale(0.98); }
+    .btn-blue { background: #0284c7; }
+    .btn-green { background: #16a34a; }
+    .btn-amber { background: #d97706; }
+    .btn-red { background: #dc2626; }
+    .btn-slate { background: #334155; color: var(--text); }
+    .btn-full-width { grid-column: span 2; }
+
+    .control-group { display: flex; flex-direction: column; gap: 6px; }
+    .control-label { display: flex; justify-content: space-between; font-size: 0.82rem; color: var(--muted); }
+    .control-label span:last-child { color: var(--text); font-weight: 600; }
+    input[type="range"] { width: 100%; accent-color: var(--blue); cursor: pointer; }
+
+    .mode-toggle {
+      display: flex; background: var(--panel-2); border: 1px solid var(--border); border-radius: 9px; padding: 4px; gap: 4px;
+    }
+    .mode-btn {
+      flex: 1; padding: 7px; font-size: 0.82rem; border-radius: 6px; background: transparent; color: var(--muted);
+    }
+    .mode-btn.active { background: var(--blue); color: #0f172a; font-weight: 700; }
+
+    /* Chart & Log */
+    .bottom-grid { display: grid; grid-template-columns: 1.2fr 1fr; gap: 16px; }
+    @media (max-width: 900px) { .bottom-grid { grid-template-columns: 1fr; } }
+    canvas { width: 100%; height: 190px; background: var(--panel-2); border-radius: 10px; border: 1px solid var(--border); display: block; }
+
+    .log-box {
+      height: 190px; overflow-y: auto; background: var(--panel-2); border: 1px solid var(--border);
+      border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 6px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.78rem;
+    }
+    .log-item { padding: 4px 6px; border-radius: 5px; border-left: 3px solid var(--blue); background: rgba(30, 41, 59, 0.5); }
+    .log-item.warn { border-left-color: var(--yellow); }
+    .log-item.dry { border-left-color: var(--red); background: rgba(239, 68, 68, 0.1); }
+    .log-item.ok { border-left-color: var(--green); }
+    .log-time { color: var(--muted); margin-right: 6px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>🌱 Simulasi Sistem Penyiram Tanaman Otomatis</h1>
+        <p>Monitoring sensor kelembapan tanah, kontrol pompa air otomatis, dan manajemen tangki air</p>
+      </div>
+      <div id="ledSign" class="led-sign">
+        <span class="led-dot"></span>
+        <span id="ledText">KELEMBAPAN OPTIMAL</span>
+      </div>
+    </header>
+
+    <div class="stats-grid">
+      <div class="stat-card">
+        <div class="stat-label">Rata-rata Kelembapan</div>
+        <div id="statAvgMoisture" class="stat-value val-green">65%</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Zona Kering (&lt; Batas)</div>
+        <div class="stat-value"><span id="statDryCount" class="val-red">0</span> / 6</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Sisa Tangki Air</div>
+        <div id="statTank" class="stat-value val-blue">100%</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Total Siklus Siram</div>
+        <div id="statCycles" class="stat-value val-yellow">0</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Air Digunakan</div>
+        <div class="stat-value"><span id="statWaterUsed">0.0</span> L</div>
+      </div>
+    </div>
+
+    <div class="main-grid">
+      <div class="card">
+        <div class="card-title">
+          <span>Area Tanaman &amp; Sensor Kelembapan</span>
+          <span class="card-sub">Klik pot tanaman untuk menyiram manual</span>
+        </div>
+
+        <div class="garden-wrapper">
+          <div id="alertBanner" class="alert-banner"></div>
+
+          <div id="plotsGrid" class="plots-grid"></div>
+
+          <div class="system-bar">
+            <div class="tank-box">
+              <div class="tank-label">
+                <span>💧 Kapasitas Tangki Air (100 L)</span>
+                <span id="tankLabelPct">100%</span>
+              </div>
+              <div class="tank-track">
+                <div id="tankFill" class="tank-fill"></div>
+              </div>
+            </div>
+            <div class="pump-box">
+              <div class="pump-label">Status Pompa Air</div>
+              <div id="pumpState" class="pump-state val-green">STANDBY</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>Panel Kontrol</span></div>
+
+        <div class="mode-toggle">
+          <button id="btnAuto" class="mode-btn active" onclick="setMode('auto')">Mode Otomatis</button>
+          <button id="btnManual" class="mode-btn" onclick="setMode('manual')">Mode Manual</button>
+        </div>
+
+        <div class="btn-grid">
+          <button class="btn-blue" onclick="waterAllNow()">💧 Siram Semua</button>
+          <button class="btn-green" onclick="refillTank()">🔄 Isi Ulang Tangki</button>
+          <button class="btn-amber" onclick="simulateDrySpell()">☀️ Simulasi Panas/Kering</button>
+          <button class="btn-slate" onclick="simulateRain()">🌧️ Simulasi Hujan</button>
+          <button id="btnPause" class="btn-slate btn-full-width" onclick="togglePause()">⏸ Jeda Simulasi</button>
+          <button class="btn-red btn-full-width" onclick="resetSimulation()">↺ Reset Simulasi &amp; Log</button>
+        </div>
+
+        <div class="control-group" style="margin-top:4px;">
+          <div class="control-label">
+            <span>Batas Minimum Kelembapan (Trigger)</span>
+            <span id="minThreshVal">35%</span>
+          </div>
+          <input id="minThreshSlider" type="range" min="20" max="55" step="5" value="35" oninput="updateSliders()" />
+        </div>
+
+        <div class="control-group">
+          <div class="control-label">
+            <span>Target Berhenti Menyiram</span>
+            <span id="maxThreshVal">75%</span>
+          </div>
+          <input id="maxThreshSlider" type="range" min="60" max="95" step="5" value="75" oninput="updateSliders()" />
+        </div>
+
+        <div class="control-group">
+          <div class="control-label">
+            <span>Laju Penguapan (Cuaca)</span>
+            <span id="evapVal">Sedang</span>
+          </div>
+          <input id="evapSlider" type="range" min="1" max="5" step="1" value="3" oninput="updateSliders()" />
+        </div>
+      </div>
+    </div>
+
+    <div class="bottom-grid">
+      <div class="card">
+        <div class="card-title">
+          <span>Grafik Rata-rata Kelembapan Real-Time</span>
+          <span class="card-sub">Garis merah putus-putus = Batas Kering</span>
+        </div>
+        <canvas id="chartCanvas" width="600" height="190"></canvas>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>Log Aktivitas Sistem</span>
+          <span class="card-sub">Riwayat sensor &amp; pompa</span>
+        </div>
+        <div id="logBox" class="log-box"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const PLANT_LIST = [
+      { id: 'P1', name: 'Tomat', icon: '🍅' },
+      { id: 'P2', name: 'Cabai', icon: '🌶️' },
+      { id: 'P3', name: 'Monstera', icon: '🌿' },
+      { id: 'P4', name: 'Selada', icon: '🥬' },
+      { id: 'P5', name: 'Mawar', icon: '🌹' },
+      { id: 'P6', name: 'Kaktus Mini', icon: '🌵' }
+    ];
+
+    let plants = PLANT_LIST.map((p, i) => ({
+      ...p,
+      moisture: 55 + Math.floor(Math.random() * 25),
+      isWatering: false,
+      evapFactor: i === 5 ? 0.45 : (0.85 + Math.random() * 0.4)
+    }));
+
+    let tankLevel = 100; // in % (100 L)
+    let totalCycles = 0;
+    let totalWaterUsed = 0;
+    let mode = 'auto';
+    let paused = false;
+    let minThreshold = 35;
+    let maxThreshold = 75;
+    let evapRate = 1.2; // % per second
+    let history = Array(40).fill(65);
+    let lastTick = Date.now();
+    let lastChartAt = Date.now();
+
+    function getTimeStr() {
+      return new Date().toLocaleTimeString('id-ID', { hour12: false });
+    }
+
+    function addLog(msg, type = 'info') {
+      const box = document.getElementById('logBox');
+      const div = document.createElement('div');
+      div.className = `log-item ${type}`;
+      div.innerHTML = `<span class="log-time">[${getTimeStr()}]</span>${msg}`;
+      box.prepend(div);
+      while (box.children.length > 40) box.removeChild(box.lastChild);
+    }
+
+    function getAvgMoisture() {
+      const sum = plants.reduce((acc, p) => acc + p.moisture, 0);
+      return Math.round(sum / plants.length);
+    }
+
+    function startWateringPlant(idx, manual = false) {
+      const p = plants[idx];
+      if (tankLevel <= 0) {
+        addLog(`Tangki air kosong! Tidak bisa menyiram <b>${p.id} (${p.name})</b>.`, 'dry');
+        return;
+      }
+      if (!p.isWatering) {
+        p.isWatering = true;
+        totalCycles++;
+        addLog(`${manual ? '[Manual] ' : '[Otomatis] '}Pompa menyiram <b>${p.id} (${p.name})</b> — kelembapan ${Math.round(p.moisture)}%.`, 'info');
+      }
+    }
+
+    function stopWateringPlant(idx) {
+      const p = plants[idx];
+      if (p.isWatering) {
+        p.isWatering = false;
+        addLog(`Penyiraman <b>${p.id} (${p.name})</b> selesai (${Math.round(p.moisture)}%).`, 'ok');
+      }
+    }
+
+    function waterAllNow() {
+      if (tankLevel <= 0) {
+        addLog('Tangki air kosong! Silakan isi ulang tangki terlebih dahulu.', 'dry');
+        return;
+      }
+      plants.forEach((_, idx) => startWateringPlant(idx, true));
+      render();
+    }
+
+    function refillTank() {
+      tankLevel = 100;
+      addLog('Tangki air diisi ulang hingga <b>100%</b>.', 'ok');
+      render();
+    }
+
+    function simulateDrySpell() {
+      plants.forEach(p => {
+        p.moisture = Math.max(10, p.moisture - 32);
+      });
+      addLog('Cuaca panas ekstrem disimulasikan! Kelembapan tanah turun drastis.', 'warn');
+      render();
+    }
+
+    function simulateRain() {
+      plants.forEach(p => {
+        p.moisture = Math.min(100, p.moisture + 30);
+        p.isWatering = false;
+      });
+      addLog('Hujan turun! Seluruh tanah menjadi lebih lembap.', 'ok');
+      render();
+    }
+
+    function setMode(newMode) {
+      mode = newMode;
+      document.getElementById('btnAuto').classList.toggle('active', mode === 'auto');
+      document.getElementById('btnManual').classList.toggle('active', mode === 'manual');
+      addLog(`Mode sistem diubah ke <b>${mode === 'auto' ? 'Otomatis' : 'Manual'}</b>.`, 'info');
+      if (mode === 'manual') {
+        plants.forEach(p => { p.isWatering = false; });
+      }
+      render();
+    }
+
+    function togglePause() {
+      paused = !paused;
+      const btn = document.getElementById('btnPause');
+      btn.textContent = paused ? '▶ Lanjutkan Simulasi' : '⏸ Jeda Simulasi';
+      btn.className = paused ? 'btn-green btn-full-width' : 'btn-slate btn-full-width';
+    }
+
+    function resetSimulation() {
+      plants = PLANT_LIST.map((p, i) => ({
+        ...p,
+        moisture: 60 + Math.floor(Math.random() * 20),
+        isWatering: false,
+        evapFactor: i === 5 ? 0.45 : (0.85 + Math.random() * 0.4)
+      }));
+      tankLevel = 100;
+      totalCycles = 0;
+      totalWaterUsed = 0;
+      history = Array(40).fill(getAvgMoisture());
+      document.getElementById('logBox').innerHTML = '';
+      addLog('Simulasi di-reset. Sensor & pompa siap beroperasi.', 'ok');
+      render();
+    }
+
+    function updateSliders() {
+      minThreshold = parseInt(document.getElementById('minThreshSlider').value, 10);
+      maxThreshold = parseInt(document.getElementById('maxThreshSlider').value, 10);
+      if (maxThreshold <= minThreshold + 10) {
+        maxThreshold = Math.min(95, minThreshold + 15);
+        document.getElementById('maxThreshSlider').value = maxThreshold;
+      }
+      document.getElementById('minThreshVal').textContent = `${minThreshold}%`;
+      document.getElementById('maxThreshVal').textContent = `${maxThreshold}%`;
+
+      const evapMap = [0.4, 0.8, 1.3, 2.2, 3.5];
+      const evapTxt = ['Sejuk (Lambat)', 'Normal', 'Sedang', 'Panas', 'Sangat Terik'];
+      const eIdx = parseInt(document.getElementById('evapSlider').value, 10) - 1;
+      evapRate = evapMap[eIdx];
+      document.getElementById('evapVal').textContent = evapTxt[eIdx];
+    }
+
+    function toggleManualWater(idx) {
+      if (plants[idx].isWatering) {
+        stopWateringPlant(idx);
+      } else {
+        startWateringPlant(idx, true);
+      }
+      render();
+    }
+
+    function renderPlots() {
+      const grid = document.getElementById('plotsGrid');
+      grid.innerHTML = '';
+      plants.forEach((p, idx) => {
+        const m = Math.round(p.moisture);
+        const isDry = m < minThreshold;
+        const card = document.createElement('div');
+        let cls = 'plot';
+        let statusTxt = 'Optimal';
+        let barColor = 'var(--green)';
+
+        if (p.isWatering) {
+          cls += ' watering';
+          statusTxt = 'Menyiram...';
+          barColor = 'var(--blue)';
+        } else if (isDry) {
+          cls += ' dry';
+          statusTxt = 'Kering!';
+          barColor = 'var(--red)';
+        } else if (m < minThreshold + 15) {
+          statusTxt = 'Agak Kering';
+          barColor = 'var(--yellow)';
+        } else {
+          cls += ' optimal';
+        }
+
+        card.className = cls;
+        card.onclick = () => toggleManualWater(idx);
+        card.title = 'Klik untuk menyalakan/mematikan penyiraman manual';
+        card.innerHTML = `
+          <div class="plot-header">
+            <span>${p.id} · ${p.name}</span>
+            <span class="sensor-dot"></span>
+          </div>
+          <span class="spray-icon">💦</span>
+          <div class="plant-icon">${p.icon}</div>
+          <div class="moisture-pct" style="color:${barColor}">${m}%</div>
+          <div class="moisture-track">
+            <div class="moisture-fill" style="width:${m}%; background:${barColor};"></div>
+          </div>
+          <div class="plot-status">${statusTxt}</div>
+        `;
+        grid.appendChild(card);
+      });
+    }
+
+    function render() {
+      const avg = getAvgMoisture();
+      const dryCount = plants.filter(p => p.moisture < minThreshold).length;
+      const anyWatering = plants.some(p => p.isWatering);
+      const tankPct = Math.round(tankLevel);
+
+      const avgEl = document.getElementById('statAvgMoisture');
+      avgEl.textContent = `${avg}%`;
+      avgEl.className = 'stat-value ' + (avg < minThreshold ? 'val-red' : avg < minThreshold + 15 ? 'val-yellow' : 'val-green');
+
+      document.getElementById('statDryCount').textContent = dryCount;
+      document.getElementById('statTank').textContent = `${tankPct}%`;
+      document.getElementById('statCycles').textContent = totalCycles;
+      document.getElementById('statWaterUsed').textContent = totalWaterUsed.toFixed(1);
+
+      document.getElementById('tankLabelPct').textContent = `${tankPct}%`;
+      const tankFill = document.getElementById('tankFill');
+      tankFill.style.width = `${tankPct}%`;
+      tankFill.style.background = tankPct <= 20 ? 'var(--red)' : 'linear-gradient(90deg, #0284c7, #38bdf8)';
+
+      const pumpEl = document.getElementById('pumpState');
+      const led = document.getElementById('ledSign');
+      const ledText = document.getElementById('ledText');
+      const banner = document.getElementById('alertBanner');
+
+      if (tankLevel <= 0) {
+        pumpEl.textContent = 'NONAKTIF (HABIS)';
+        pumpEl.className = 'pump-state val-red';
+        led.className = 'led-sign dry';
+        ledText.textContent = 'TANGKI AIR HABIS';
+        banner.className = 'alert-banner show empty-tank';
+        banner.textContent = '⚠️ TANGKI AIR KOSONG! Pompa dimatikan otomatis. Klik "Isi Ulang Tangki".';
+      } else if (anyWatering) {
+        pumpEl.textContent = 'AKTIF MENYIRAM';
+        pumpEl.className = 'pump-state val-blue';
+        led.className = 'led-sign watering';
+        ledText.textContent = 'POMPA AKTIF';
+        banner.className = 'alert-banner show';
+        banner.textContent = '💧 Sistem sedang menyiram tanaman yang kering secara otomatis...';
+      } else if (dryCount > 0) {
+        pumpEl.textContent = mode === 'auto' ? 'SIAP' : 'STANDBY (MANUAL)';
+        pumpEl.className = 'pump-state val-yellow';
+        led.className = 'led-sign warn';
+        ledText.textContent = `${dryCount} ZONA KERING`;
+        banner.className = 'alert-banner';
+      } else {
+        pumpEl.textContent = 'STANDBY';
+        pumpEl.className = 'pump-state val-green';
+        led.className = 'led-sign';
+        ledText.textContent = 'KELEMBAPAN OPTIMAL';
+        banner.className = 'alert-banner';
+      }
+
+      renderPlots();
+      drawChart();
+    }
+
+    function drawChart() {
+      const canvas = document.getElementById('chartCanvas');
+      const ctx = canvas.getContext('2d');
+      const w = canvas.width;
+      const h = canvas.height;
+      const padL = 36, padR = 14, padT = 18, padB = 22;
+      const chartW = w - padL - padR;
+      const chartH = h - padT - padB;
+
+      ctx.clearRect(0, 0, w, h);
+
+      ctx.strokeStyle = '#1e293b';
+      ctx.lineWidth = 1;
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '11px sans-serif';
+      for (let v = 0; v <= 100; v += 25) {
+        const y = padT + chartH - (v / 100) * chartH;
+        ctx.beginPath();
+        ctx.moveTo(padL, y);
+        ctx.lineTo(w - padR, y);
+        ctx.stroke();
+        ctx.fillText(v + '%', 4, y + 4);
+      }
+
+      // Min threshold dashed line
+      const yMin = padT + chartH - (minThreshold / 100) * chartH;
+      ctx.save();
+      ctx.strokeStyle = '#ef4444';
+      ctx.setLineDash([6, 4]);
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(padL, yMin);
+      ctx.lineTo(w - padR, yMin);
+      ctx.stroke();
+      ctx.restore();
+
+      // Moisture curve
+      const stepX = chartW / (history.length - 1);
+      ctx.beginPath();
+      history.forEach((val, i) => {
+        const x = padL + i * stepX;
+        const y = padT + chartH - (val / 100) * chartH;
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      ctx.strokeStyle = '#22c55e';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+
+      ctx.lineTo(padL + (history.length - 1) * stepX, padT + chartH);
+      ctx.lineTo(padL, padT + chartH);
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(34, 197, 94, 0.14)';
+      ctx.fill();
+    }
+
+    function tick() {
+      const now = Date.now();
+      const dt = (now - lastTick) / 1000;
+      lastTick = now;
+
+      if (!paused) {
+        plants.forEach((p, idx) => {
+          if (p.isWatering) {
+            if (tankLevel > 0) {
+              const add = 11 * dt; // % moisture gained per sec
+              p.moisture = Math.min(100, p.moisture + add);
+              const waterCost = 0.8 * dt;
+              tankLevel = Math.max(0, tankLevel - waterCost);
+              totalWaterUsed += waterCost;
+              if (p.moisture >= maxThreshold) {
+                stopWateringPlant(idx);
+              }
+            } else {
+              p.isWatering = false;
+              addLog('Pompa dimatikan otomatis karena tangki air habis!', 'dry');
+            }
+          } else {
+            p.moisture = Math.max(5, p.moisture - evapRate * p.evapFactor * dt);
+            if (mode === 'auto' && p.moisture < minThreshold && tankLevel > 0) {
+              startWateringPlant(idx, false);
+            }
+          }
+        });
+
+        if (now - lastChartAt >= 1000) {
+          history.push(getAvgMoisture());
+          if (history.length > 40) history.shift();
+          lastChartAt = now;
+        }
+        render();
+      }
+
+      requestAnimationFrame(() => setTimeout(tick, 250));
+    }
+
+    updateSliders();
+    addLog('Sistem penyiram otomatis aktif. Memantau 6 sensor kelembapan tanah.', 'ok');
+    render();
+    tick();
+  </script>
+</body>
+</html>
